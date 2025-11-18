@@ -71,3 +71,20 @@ class VolatilityAnalysis(BaseModel):
     volatility: float
 class VolatilityAnalysisResponse(BaseModel):
     analysis: list[VolatilityAnalysis]
+
+
+class DataLoadCheckResponse(BaseModel):
+    message: str
+    rows_loaded: int = 0 
+class MovingAverageRequest(BaseModel):
+    city: str
+    fuel_type: str
+    window_size: int
+    start_date: str
+    end_date: str
+class MovingAverage(BaseModel):
+    date: str
+    moving_average: float
+    moving_median: float
+class MovingAverageResponse(BaseModel):
+    analysis: list[MovingAverage]

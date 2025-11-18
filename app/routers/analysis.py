@@ -3,7 +3,9 @@ from utils.data_loader import loadData
 from schema import (FuelPriceTrendRequest, FuelPriceTrendResponse,  
                     CitywiseFuelPriceAnalysisRequest, CitywiseFuelPriceAnalysisResponse,
                     FuelGapAnalysisRequest, FuelGapAnalysisResponse, DataCorrelationrequest, DataCorrelationResponse, 
-                    VolatilityAnalysisRequest, VolatilityAnalysisResponse
+                    VolatilityAnalysisRequest, VolatilityAnalysisResponse, 
+                    DataLoadCheckResponse,
+                    MovingAverageRequest, MovingAverageResponse
                     )
 from fastapi import APIRouter, HTTPException
 from typing import Any, Optional
@@ -13,12 +15,13 @@ router = APIRouter()
 data = loadData(r"../Data/Petrol_Diesel_Prices.csv")
 
 
-@router.get("/data_load_check", response_model=Any)
-def hlo():
+@router.post("/data_load_check", response_model=DataLoadCheckResponse)
+def data_load_check():
     """ Basic endpoint to check if the API is working and data is loaded. """
     if data.shape[0]:
         return {"message": "success", "rows_loaded": data.shape[0]}
-    return {"message": "data not loaded"}
+    return {"message": "data not loaded", "rows_loaded": 0}
+
 
 @router.post("/trend_analysis", response_model=FuelPriceTrendResponse)
 def trend_analysis(request: FuelPriceTrendRequest):
@@ -64,14 +67,30 @@ def citywise_analysis(request: CitywiseFuelPriceAnalysisRequest):
         "analysis": average_prices[["city","fuel_type","average_price","rank"]].to_dict(orient='records')
     }).model_dump()
 
-@router.get("/moving_average", response_model=Any)
-def calculate_moving_average(window_size:int=3):
+@router.post("/moving_average", response_model=Any)
+def calculate_moving_average(request: MovingAverageRequest):
     """ Calculate the moving average and moving median of fuel prices with a specified window size. using get method and query parameter."""
-    # df = pd.read_csv(r"C:\Users\Lenovo\Downloads\project\fuel_price_analysis_api\Data\Petrol_Diesel_Prices.csv")    
-    df = data[['PD RSP']].rolling(window=window_size).median()
-    df1 = data[['PD RSP']].rolling(window=window_size).mean()
-    d = {'PD RSP Moving Average': df1.to_dict(orient='records')[0:10], 'PD RSP Moving Median': df.to_dict(orient='records')[0:10]}
-    return d
+    # df = pd.read_csv(r"C:\Users\Lenovo\Downloads\project\fuel_price_analysis_api\Data\Petrol_Diesel_Prices.csv") 
+    city = request.city
+    fuel_type = request.fuel_type
+    start_date = request.start_date
+    end_date = request.end_date
+    filtered_data = data[(data['Calendar Day'] >= start_date) & (data['Calendar Day'] <= end_date)]
+    if city:
+        filtered_data = filtered_data[filtered_data['Metro Cities'] == city]    
+    if fuel_type:
+        filtered_data = filtered_data[filtered_data['Products '] == fuel_type]   
+    filtered_data = filtered_data.sort_values(by=['Calendar Day'])
+    filtered_data['moving_average'] = filtered_data['PD RSP'].rolling(window=request.window_size).mean()
+    filtered_data['moving_median'] = filtered_data['PD RSP'].rolling(window=request.window_size).median()
+    return MovingAverageResponse.model_validate({
+        "analysis": filtered_data[['Metro Cities', 'Products ', 'Calendar Day', 'PD RSP', 'moving_average', 'moving_median']].rename(columns={
+            'Metro Cities': 'city',
+            'Products ': 'fuel_type',
+            'Calendar Day': 'date',
+            'PD RSP': 'price'
+        }).to_dict(orient='records')}).model_dump()    
+
 
 @router.post("/fuel_type_gap_analysis", response_model=FuelGapAnalysisResponse)
 def fuel_type_gap_analysis(request: FuelGapAnalysisRequest):
